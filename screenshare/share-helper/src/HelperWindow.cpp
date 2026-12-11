@@ -20,6 +20,7 @@
 namespace {
 
 const QUrl TestPage(QStringLiteral("sharehelper://app/capture-test.html"));
+const QUrl HomePage(QStringLiteral("sharehelper://app/home.html"));
 
 bool sameOrigin(const QUrl &a, const QUrl &b) {
     return a.scheme() == b.scheme() && a.host() == b.host() && a.port(-1) == b.port(-1);
@@ -124,6 +125,8 @@ void HelperWindow::handleCommand(const QJsonObject &cmd) {
 
     if (name == QLatin1String("test")) {
         load(TestPage);
+    } else if (name == QLatin1String("home")) {
+        load(HomePage);
     } else if (name == QLatin1String("openUrl")) {
         const QUrl url(cmd.value(QStringLiteral("url")).toString());
         if (url.scheme() != QLatin1String("https")) {

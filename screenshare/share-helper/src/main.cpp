@@ -85,9 +85,10 @@ int main(int argc, char *argv[]) {
         QObject::connect(&window, &HelperWindow::pageEvent, &ipc, &IpcServer::broadcast);
     }
 
+    // First instance with no arguments: show the home page instead of a blank window.
+    if (startCmd.value(QStringLiteral("cmd")).toString() == QLatin1String("raise"))
+        startCmd = { { "cmd", "home" } };
     window.handleCommand(startCmd);
-    if (!parser.isSet(testOpt) && !parser.isSet(urlOpt))
-        window.show(); // idle window until Mumble sends "open"
 
     return app.exec();
 }

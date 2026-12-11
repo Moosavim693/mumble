@@ -61,6 +61,10 @@ jobs:
         if: runner.os == 'Linux'
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
+          # Bundle the Wayland platform plugins (linuxdeploy ships only xcb by default).
+          # Note: qt.io's prebuilt QtWebEngine has no PipeWire, so this AppImage can't
+          # capture the screen on Wayland. Wayland capture needs a distro/Flatpak Qt.
+          EXTRA_PLATFORM_PLUGINS: "libqwayland-egl.so;libqwayland-generic.so"
         run: |
           wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
           wget -q https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage

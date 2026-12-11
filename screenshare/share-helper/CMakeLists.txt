@@ -20,7 +20,7 @@ qt_add_executable(share-helper WIN32
 qt_add_resources(share-helper "pages"
     PREFIX "/pages"
     BASE "src/pages"
-    FILES src/pages/capture-test.html
+    FILES src/pages/capture-test.html src/pages/home.html
 )
 
 target_link_libraries(share-helper PRIVATE

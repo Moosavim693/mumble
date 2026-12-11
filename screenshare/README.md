@@ -40,6 +40,21 @@ Helper → Mumble:
 
 The page gets `window.shareBridge.notify(type, json)` through QWebChannel. It fires a `sharebridgeready` event on `window` when the bridge is ready.
 
+## Linux and Wayland
+
+qt.io's prebuilt QtWebEngine (the one CI bundles in the AppImage) is built **without PipeWire**, so it can't capture the screen on Wayland. Distro packages usually have it (Arch: `-DQT_FEATURE_webengine_webrtc_pipewire=ON`). Until there's a Flatpak, build against your system Qt on Wayland:
+
+```bash
+# Arch / Omarchy (Hyprland)
+sudo pacman -S --needed qt6-webengine qt6-wayland cmake ninja git pipewire xdg-desktop-portal-hyprland
+git clone --depth 1 -b screenshare https://github.com/Moosavim693/mumble.git
+cmake -S mumble/screenshare/share-helper -B share-helper-build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build share-helper-build
+./share-helper-build/share-helper --test
+```
+
+The AppImage still works on X11.
+
 ## Phase 0 checklist
 
 Run `share-helper --test` from the CI artifact and fill this in:

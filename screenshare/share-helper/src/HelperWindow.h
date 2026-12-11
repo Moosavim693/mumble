@@ -30,7 +30,7 @@ public:
 
 public slots:
     // Commands (from the CLI or from Mumble over IPC), one JSON object each:
-    //   {"cmd":"test"}
+    //   {"cmd":"test"}   {"cmd":"home"}
     //   {"cmd":"openUrl","url":"https://..."}
     //   {"cmd":"open","pageUrl":"https://DOMAIN/share/","mode":"share|view",
     //    "livekitUrl":"wss://lk.DOMAIN","token":"<jwt>"}
