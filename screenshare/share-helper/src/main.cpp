@@ -14,6 +14,7 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalSocket>
@@ -44,6 +45,18 @@ int main(int argc, char *argv[]) {
         && !qEnvironmentVariableIsSet("QTWEBENGINE_CHROMIUM_FLAGS")) {
         qputenv("QTWEBENGINE_CHROMIUM_FLAGS", "--enable-features=WebRTCPipeWireCapturer");
     }
+
+#ifdef Q_OS_LINUX
+    // Ubuntu 23.10+ (AppArmor) blocks unprivileged user namespaces for apps without a
+    // profile, so Chromium's sandbox can't start from an AppImage or tarball. The helper
+    // only loads its own pages and the Mumble server's share page (navigation is locked
+    // to that origin), so fall back to no sandbox there instead of crashing.
+    if (!qEnvironmentVariableIsSet("QTWEBENGINE_DISABLE_SANDBOX")) {
+        QFile restrict(QStringLiteral("/proc/sys/kernel/apparmor_restrict_unprivileged_userns"));
+        if (restrict.open(QIODevice::ReadOnly) && restrict.readAll().trimmed() == "1")
+            qputenv("QTWEBENGINE_DISABLE_SANDBOX", "1");
+    }
+#endif
 
     // Must happen before QApplication: the built-in pages are served from a secure
     // custom scheme so getDisplayMedia() is allowed (it needs a secure context).

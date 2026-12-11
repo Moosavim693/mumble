@@ -1,5 +1,7 @@
 #include "HelperWindow.h"
 
+#include <QCoreApplication>
+
 #include "AppSchemeHandler.h"
 #include "ScreenPicker.h"
 
@@ -154,6 +156,8 @@ void HelperWindow::handleCommand(const QJsonObject &cmd) {
         m_view->setUrl(QUrl(QStringLiteral("about:blank"))); // tears down capture + WebRTC
         hide();
         emit pageEvent(QStringLiteral("closed"), {});
+    } else if (name == QLatin1String("quit")) {
+        QCoreApplication::quit(); // Mumble is exiting
     } else if (name == QLatin1String("raise")) {
         show();
         raise();

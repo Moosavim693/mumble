@@ -95,6 +95,12 @@ ScreenShare::ScreenShare(MainWindow *mw, QToolBar *toolbar, QAction *before)
 
 ScreenShare::~ScreenShare() {
 	QDesktopServices::unsetUrlHandler(LinkScheme);
+	// Don't leave share-helper running after Mumble exits (and when Mumble runs from an
+	// AppImage, the helper's files disappear with it).
+	if (m_helper->state() == QLocalSocket::ConnectedState) {
+		m_helper->write(QByteArrayLiteral("{\"cmd\":\"quit\"}\n"));
+		m_helper->waitForBytesWritten(500);
+	}
 }
 
 // ---------------------------------------------------------------------------

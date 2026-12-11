@@ -1,7 +1,8 @@
 name: Screenshare build
 
 # Builds the two halves of the client on the `screenshare` branch:
-#   share-helper  Qt 6 shared + QtWebEngine (screen capture), Linux AppImage + Windows folder
+#   share-helper  Qt 6 shared + QtWebEngine (screen capture), Windows folder
+#   linux-bundle  client + share-helper, AppImage + portable tar.gz (needs qtwebengine.yml's asset)
 #   client        the Mumble fork itself, static, using upstream's build scripts
 #   client-arch   client + share-helper against Arch's system Qt (what build-linux.sh does)
 on:
@@ -21,20 +22,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-24.04, name: linux-x86_64 }
           - { os: windows-2025, name: windows-x86_64 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 1
-
-      - name: Linux build deps
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ninja-build libgl1-mesa-dev libegl1 libxkbcommon-x11-0 libxcb-cursor0 \
-            libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 libfuse2
 
       - uses: jurplel/install-qt-action@v4
         with:
@@ -58,32 +51,59 @@ jobs:
           cp build-helper/$BUILD_TYPE/share-helper.exe dist/share-helper/
           windeployqt --release --no-translations dist/share-helper/share-helper.exe
 
-      - name: Package (Linux AppImage)
-        if: runner.os == 'Linux'
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: "1"
-          # Bundle the Wayland platform plugins (linuxdeploy ships only xcb by default).
-          # Note: qt.io's prebuilt QtWebEngine has no PipeWire, so this AppImage can't
-          # capture the screen on Wayland. Wayland capture needs a distro/Flatpak Qt.
-          EXTRA_PLATFORM_PLUGINS: "libqwayland-egl.so;libqwayland-generic.so"
-        run: |
-          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
-          wget -q https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
-          chmod +x linuxdeploy*.AppImage
-          mkdir -p AppDir/usr/bin dist
-          cp build-helper/share-helper AppDir/usr/bin/
-          export QMAKE="$(command -v qmake6 || command -v qmake)"
-          ./linuxdeploy-x86_64.AppImage --appdir AppDir \
-            --desktop-file screenshare/share-helper/packaging/share-helper.desktop \
-            --icon-file icons/mumble.svg \
-            --plugin qt --output appimage
-          mv ./*.AppImage dist/
-
       - uses: actions/upload-artifact@v7
         with:
           name: share-helper-${{ matrix.name }}
           path: dist/
           compression-level: 9
+
+  linux-bundle:
+    # Mumble + share-helper on Qt with a PipeWire-enabled QtWebEngine (qtwebengine.yml),
+    # built on Ubuntu 24.04: AppImage + portable tar.gz for glibc 2.39+ distros.
+    runs-on: ubuntu-24.04
+    env:
+      QTWE_TAG: qt-6.9.3-webengine-pipewire
+      QTWE_ASSET: qt-6.9.3-webengine-pipewire-linux-x86_64.tar.zst
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          submodules: recursive
+
+      - name: Qt with PipeWire QtWebEngine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release download "$QTWE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$QTWE_ASSET" --dir "$RUNNER_TEMP"; then
+            echo "::error::$QTWE_ASSET isn't published yet. Let the 'QtWebEngine with PipeWire (Linux)' workflow finish, then re-run this job."
+            exit 1
+          fi
+          sudo mkdir -p /opt/qt && sudo chown "$USER" /opt/qt
+          tar -C /opt/qt -I zstd -xf "$RUNNER_TEMP/$QTWE_ASSET"
+          echo "QT_ROOT_DIR=/opt/qt/$(ls /opt/qt | head -1)" >> "$GITHUB_ENV"
+
+      - name: Build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build zstd libfuse2 \
+            libprotobuf-dev protobuf-compiler libssl-dev libpoco-dev libboost-dev \
+            libopus-dev libsndfile1-dev libasound2-dev libpulse-dev libxi-dev libx11-dev libgl-dev libegl-dev \
+            libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 \
+            libxcb-xinerama0 libxcb-xkb1 libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 \
+            libxshmfence1 libwayland-client0 libwayland-cursor0 libwayland-egl1
+
+      - name: Build and package
+        env:
+          VERSION: ${{ github.sha }}
+        run: |
+          export VERSION="${VERSION::7}"
+          ./screenshare/package-linux.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mumble-share-linux-x86_64
+          path: dist/
+          compression-level: 0
 
   client-arch:
     # Same path as screenshare/build-linux.sh on a desktop: system Qt 6 (with PipeWire).
