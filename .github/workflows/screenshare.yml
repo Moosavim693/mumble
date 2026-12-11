@@ -90,7 +90,9 @@ jobs:
             libopus-dev libsndfile1-dev libasound2-dev libpulse-dev libxi-dev libx11-dev libgl-dev libegl-dev \
             libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 \
             libxcb-xinerama0 libxcb-xkb1 libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 \
-            libxshmfence1 libwayland-client0 libwayland-cursor0 libwayland-egl1
+            libxshmfence1 libwayland-client0 libwayland-cursor0 libwayland-egl1 \
+            libxcb-shape0 libxcb-randr0 libxcb-render0 libxcb-shm0 libxcb-sync1 libxcb-xfixes0 libxcb-util1 \
+            libxcb-glx0 libxcb-xinput0 libsm6 libice6
 
       - name: Build and package
         env:

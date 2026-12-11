@@ -16,7 +16,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libprotobuf-dev protobuf-compiler libpoco-dev libboost-dev libopus-dev libsndfile1-dev \
       # what linuxdeploy needs to inspect the Qt plugins
       libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 \
-      libxcb-xkb1 libwayland-client0 libwayland-cursor0 libwayland-egl1 \
+      libxcb-xkb1 libxcb-shape0 libxcb-randr0 libxcb-render0 libxcb-shm0 libxcb-sync1 libxcb-xfixes0 \
+      libxcb-util1 libxcb-glx0 libxcb-xinput0 libxkbcommon-x11-0 libsm6 libice6 \
+      libwayland-client0 libwayland-cursor0 libwayland-egl1 \
     && rm -rf /var/lib/apt/lists/*
 
 # aqtinstall fetches qt.io's Qt (the base we build QtWebEngine on)
