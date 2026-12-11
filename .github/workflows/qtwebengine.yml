@@ -181,14 +181,28 @@ jobs:
           [ "$n" -gt 0 ] || { echo "::error::QtWebEngine was built without PipeWire"; exit 1; }
           rm -rf "$QT_ROOT_DIR/doc" "$QT_ROOT_DIR/examples"
 
+      - name: Package
+        if: steps.check.outputs.skip != 'true' && steps.build.outputs.done == 'true'
+        run: |
+          cd "$(dirname "$QT_ROOT_DIR")"
+          tar -I 'zstd -12 -T0' -cf "$WORK/$QTWE_ASSET" "$(basename "$QT_ROOT_DIR")"
+          ls -la "$WORK/$QTWE_ASSET"
+
+      # Kept as a run artifact too, so a failed release upload never costs a rebuild.
+      - name: Keep as artifact
+        if: steps.check.outputs.skip != 'true' && steps.build.outputs.done == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.QTWE_ASSET }}
+          path: ${{ env.WORK }}/${{ env.QTWE_ASSET }}
+          compression-level: 0
+          retention-days: 30
+
       - name: Publish
         if: steps.check.outputs.skip != 'true' && steps.build.outputs.done == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd "$(dirname "$QT_ROOT_DIR")"
-          tar -I 'zstd -12 -T0' -cf "$WORK/$QTWE_ASSET" "$(basename "$QT_ROOT_DIR")"
-          ls -la "$WORK/$QTWE_ASSET"
           gh release view "$QTWE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create "$QTWE_TAG" --repo "$GITHUB_REPOSITORY" --prerelease \
               --target "$GITHUB_SHA" --title "Qt $QT_VERSION + WebEngine with PipeWire (build input)" \
