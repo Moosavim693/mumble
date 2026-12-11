@@ -16,7 +16,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PREFIX="${PREFIX:-$HOME/.local/opt/mumble-share}"
 JOBS="${JOBS:-$(nproc)}"
 
-if [[ -z "$(ls -A "$ROOT/3rdparty/cmake-compiler-flags" 2>/dev/null)" ]]; then
+if [ ! -f "$ROOT/3rdparty/cmake-compiler-flags/CompilerFlags.cmake" ] || [ ! -f "$ROOT/3rdparty/speexdsp/include/speex/speex_preprocess.h" ]; then
 	echo "Submodules are missing. Run: git submodule update --init --recursive" >&2
 	exit 1
 fi

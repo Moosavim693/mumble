@@ -18,7 +18,7 @@ CACHE="${CACHE_DIR:-$HOME/.cache/mumble-share-build}"
 ENGINE="${ENGINE:-$(command -v docker || command -v podman || true)}"
 [ -n "$ENGINE" ] || { echo "Install docker or podman first." >&2; exit 1; }
 
-if [ -z "$(ls -A "$ROOT/3rdparty/cmake-compiler-flags" 2>/dev/null)" ]; then
+if [ ! -f "$ROOT/3rdparty/cmake-compiler-flags/CompilerFlags.cmake" ] || [ ! -f "$ROOT/3rdparty/speexdsp/include/speex/speex_preprocess.h" ]; then
 	echo "Submodules are missing. Run: git submodule update --init --recursive" >&2
 	exit 1
 fi
