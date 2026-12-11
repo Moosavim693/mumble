@@ -60,6 +60,17 @@ cd mumble && ./screenshare/build-linux.sh
 
 Builds both binaries against the system Qt, installs them to `~/.local/opt/mumble-share/` and adds a "Mumble (screen share)" launcher.
 
+## Portable Linux build (AppImage + tar.gz) in Docker
+
+Builds the same universal bundle as CI inside an Ubuntu 24.04 container (docker or podman), so your own system's packages don't matter:
+
+```bash
+git clone --recursive -b screenshare https://github.com/Moosavim693/mumble.git
+cd mumble && ./screenshare/docker/build.sh
+```
+
+Output: `dist/Mumble_Screen_Share-<sha>-x86_64.AppImage` and `dist/mumble-share-<sha>-linux-x86_64.tar.gz`. The first run needs Qt WebEngine with PipeWire: the script downloads the CI-built one when it's published, otherwise it compiles it (hours, ~40 GB in `~/.cache/mumble-share-build`, ~2 GB RAM per job; re-run to resume). `BUILD_QTWEBENGINE=1` forces the local compile, `JOBS=N` limits parallel jobs.
+
 ## Linux and Wayland
 
 qt.io's prebuilt QtWebEngine (the one CI bundles in the AppImage) is built **without PipeWire**, so it can't capture the screen on Wayland. Distro packages usually have it (Arch: `-DQT_FEATURE_webengine_webrtc_pipewire=ON`). Until there's a Flatpak, build against your system Qt on Wayland:
