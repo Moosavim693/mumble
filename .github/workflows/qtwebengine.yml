@@ -1,0 +1,160 @@
+name: QtWebEngine with PipeWire (Linux)
+
+# qt.io's prebuilt QtWebEngine is built without PipeWire, so it can't capture the
+# screen on Wayland. This builds Qt WebEngine with PipeWire on Ubuntu 24.04
+# (glibc 2.39) on top of qt.io's Qt, and publishes the whole Qt tree as a release
+# asset. The linux-bundle job in screenshare.yml builds the AppImage / tar.gz on it.
+#
+# Slow (several hours). Runs when this file or the patches change, or by hand.
+# A finished asset is reused; dispatch with force=true to rebuild it.
+on:
+  push:
+    branches: [screenshare]
+    paths:
+      - .github/workflows/qtwebengine.yml
+      - screenshare/qtwebengine/**
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild even if the asset exists
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+env:
+  QT_VERSION: "6.9.3"
+  QTWE_TAG: qt-6.9.3-webengine-pipewire
+  QTWE_ASSET: qt-6.9.3-webengine-pipewire-linux-x86_64.tar.zst
+  WORK: /mnt/w
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Already published?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ inputs.force }}" != "true" ] \
+            && gh release view "$QTWE_TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null \
+               | grep -qx "$QTWE_ASSET"; then
+            echo "Asset exists, nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Work dir on the big disk
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          sudo mkdir -p "$WORK" && sudo chown "$USER" "$WORK"
+          df -h / /mnt
+
+      - name: Build deps
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build ccache gperf bison flex nodejs python3-html5lib zstd \
+            libpipewire-0.3-dev libglib2.0-dev libnss3-dev libdbus-1-dev libfontconfig1-dev libfreetype-dev \
+            libx11-dev libx11-xcb-dev libxcomposite-dev libxcursor-dev libxdamage-dev libxext-dev libxfixes-dev \
+            libxi-dev libxrandr-dev libxrender-dev libxss-dev libxtst-dev libxkbfile-dev libxshmfence-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libdrm-dev libgbm-dev libegl-dev libgl-dev \
+            libasound2-dev libpulse-dev libcups2-dev libpci-dev libudev-dev libssl-dev
+
+      - uses: jurplel/install-qt-action@v4
+        if: steps.check.outputs.skip != 'true'
+        with:
+          version: ${{ env.QT_VERSION }}
+          modules: qtwebchannel qtpositioning qtserialport
+          dir: ${{ env.WORK }}
+
+      - name: Restore ccache
+        if: steps.check.outputs.skip != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.WORK }}/ccache
+          key: ccache-qtwebengine-${{ env.QT_VERSION }}-${{ github.run_id }}
+          restore-keys: ccache-qtwebengine-${{ env.QT_VERSION }}-
+
+      - name: Fetch and patch source
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          cd "$WORK"
+          curl -fsSL -o src.tar.xz \
+            "https://download.qt.io/archive/qt/6.9/$QT_VERSION/submodules/qtwebengine-everywhere-src-$QT_VERSION.tar.xz"
+          tar xf src.tar.xz && rm src.tar.xz
+          cd "qtwebengine-everywhere-src-$QT_VERSION"
+          for p in "$GITHUB_WORKSPACE"/screenshare/qtwebengine/*.patch; do
+            echo "applying $p"; patch -p1 --forward < "$p"
+          done
+
+      - name: Configure
+        if: steps.check.outputs.skip != 'true'
+        env:
+          CCACHE_DIR: ${{ env.WORK }}/ccache
+        run: |
+          mkdir -p "$WORK/build" && cd "$WORK/build"
+          "$QT_ROOT_DIR/bin/qt-configure-module" "$WORK/qtwebengine-everywhere-src-$QT_VERSION" -- \
+            -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DFEATURE_webengine_webrtc=ON \
+            -DFEATURE_webengine_webrtc_pipewire=ON \
+            -DFEATURE_qtpdf_build=OFF \
+            -DFEATURE_qtwebengine_quick_build=OFF \
+            -DFEATURE_webengine_printing_and_pdf=OFF \
+            -DFEATURE_webengine_spellchecker=OFF \
+            -DFEATURE_webengine_pepper_plugins=OFF \
+            -DFEATURE_webengine_kerberos=OFF \
+            -DFEATURE_webenginedriver=OFF
+          grep -i "pipewire" config.summary || true
+
+      - name: Build (long)
+        if: steps.check.outputs.skip != 'true'
+        env:
+          CCACHE_DIR: ${{ env.WORK }}/ccache
+          CCACHE_MAXSIZE: 6G
+        run: |
+          cd "$WORK/build"
+          ccache -z
+          cmake --build . --parallel 4
+          ccache -s
+
+      - name: Save ccache
+        if: always() && steps.check.outputs.skip != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.WORK }}/ccache
+          key: ccache-qtwebengine-${{ env.QT_VERSION }}-${{ github.run_id }}
+
+      - name: Install into Qt and verify PipeWire
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          cd "$WORK/build" && cmake --install .
+          lib="$QT_ROOT_DIR/lib/libQt6WebEngineCore.so.$QT_VERSION"
+          ls -la "$lib"
+          n=$(grep -c -a "pw_stream_new" "$lib" || true)
+          echo "pw_stream_new references: $n"
+          [ "$n" -gt 0 ] || { echo "::error::QtWebEngine was built without PipeWire"; exit 1; }
+          rm -rf "$QT_ROOT_DIR/doc" "$QT_ROOT_DIR/examples"
+
+      - name: Publish
+        if: steps.check.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$(dirname "$QT_ROOT_DIR")"
+          tar -I 'zstd -12 -T0' -cf "$WORK/$QTWE_ASSET" "$(basename "$QT_ROOT_DIR")"
+          ls -la "$WORK/$QTWE_ASSET"
+          gh release view "$QTWE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$QTWE_TAG" --repo "$GITHUB_REPOSITORY" --prerelease \
+              --target "$GITHUB_SHA" --title "Qt $QT_VERSION + WebEngine with PipeWire (build input)" \
+              --notes "Build input for the Linux AppImage/tar.gz, not a Mumble release. Qt $QT_VERSION from qt.io plus Qt WebEngine built on Ubuntu 24.04 with -DFEATURE_webengine_webrtc_pipewire=ON."
+          gh release upload "$QTWE_TAG" "$WORK/$QTWE_ASSET" --repo "$GITHUB_REPOSITORY" --clobber
