@@ -9,7 +9,7 @@ Everything fork-specific lives under `screenshare/` plus `.github/workflows/scre
 | Piece | Where | Build |
 |---|---|---|
 | Mumble client (fork) | repo root | static, upstream scripts (`client` job) |
-| share-helper | `screenshare/share-helper/` | Qt 6.11 shared + QtWebEngine (`share-helper` job) |
+| share-helper | `screenshare/share-helper/` | Qt 6.9 shared + QtWebEngine (`share-helper` job) |
 
 Why two binaries: upstream supports only static builds on Windows, and QtWebEngine can't be linked statically. The Mumble client launches `share-helper` and drives it over a local socket.
 

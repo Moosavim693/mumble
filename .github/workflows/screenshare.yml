@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 env:
-  QT_VERSION: "6.11.3"
+  QT_VERSION: "6.9.3"
   BUILD_TYPE: Release
 
 jobs:
@@ -38,7 +38,7 @@ jobs:
       - uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
-          modules: qtwebengine qtwebchannel qtpositioning
+          modules: qtwebengine qtwebchannel qtpositioning qtserialport
           cache: true
 
       - name: Configure and build
