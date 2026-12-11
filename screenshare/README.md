@@ -65,3 +65,4 @@ Run `share-helper --test` from the CI artifact and fill this in:
 | Linux X11 | | | | |
 | Linux Wayland (GNOME) | | | | |
 | Linux Wayland (KDE) | | | | |
+| Linux Wayland (Hyprland, Omarchy), Arch qt6-webengine (Chromium 140) | ✅ | ✅ 1920×1600 @ 30 fps | none (expected: loopback audio is Windows-only in Qt) | 2026-12-11. CI AppImage (qt.io Qt, no PipeWire) can't capture here |
