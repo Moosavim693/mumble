@@ -15,6 +15,7 @@
 #include <QWebEngineProfile>
 #include <QWebEngineScript>
 #include <QWebEngineScriptCollection>
+#include <QWebEngineSettings>
 #include <QWebEngineView>
 
 namespace {
@@ -63,6 +64,9 @@ HelperWindow::HelperWindow(QWidget *parent) : QMainWindow(parent) {
     m_profile->installUrlSchemeHandler(AppSchemeHandler::Scheme, m_scheme);
 
     m_page = new SharePage(m_profile, &m_allowedOrigin, this);
+    // Off by default. Without it Qt answers every getDisplayMedia() with
+    // INVALID_STATE ("AbortError: Invalid state") right after the picker.
+    m_page->settings()->setAttribute(QWebEngineSettings::ScreenCaptureEnabled, true);
     m_view = new QWebEngineView(this);
     m_view->setPage(m_page);
     setCentralWidget(m_view);
