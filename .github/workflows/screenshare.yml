@@ -1,0 +1,132 @@
+name: Screenshare build
+
+# Builds the two halves of the client on the `screenshare` branch:
+#   share-helper  Qt 6 shared + QtWebEngine (screen capture), Linux AppImage + Windows folder
+#   client        the Mumble fork itself, static, using upstream's build scripts
+on:
+  push:
+    branches: [screenshare]
+  pull_request:
+    branches: [screenshare]
+  workflow_dispatch:
+
+env:
+  QT_VERSION: "6.11.3"
+  BUILD_TYPE: Release
+
+jobs:
+  share-helper:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, name: linux-x86_64 }
+          - { os: windows-2025, name: windows-x86_64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Linux build deps
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgl1-mesa-dev libegl1 libxkbcommon-x11-0 libxcb-cursor0 \
+            libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 libfuse2
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          modules: qtwebengine qtwebchannel qtpositioning
+          cache: true
+
+      - name: Configure and build
+        shell: bash
+        run: |
+          GEN=""
+          [ "$RUNNER_OS" = "Linux" ] && GEN="-G Ninja"
+          cmake -S screenshare/share-helper -B build-helper $GEN -DCMAKE_BUILD_TYPE=$BUILD_TYPE
+          cmake --build build-helper --config $BUILD_TYPE --parallel
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          mkdir -p dist/share-helper
+          cp build-helper/$BUILD_TYPE/share-helper.exe dist/share-helper/
+          windeployqt --release --no-translations dist/share-helper/share-helper.exe
+
+      - name: Package (Linux AppImage)
+        if: runner.os == 'Linux'
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          wget -q https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x linuxdeploy*.AppImage
+          mkdir -p AppDir/usr/bin dist
+          cp build-helper/share-helper AppDir/usr/bin/
+          export QMAKE="$(command -v qmake6 || command -v qmake)"
+          ./linuxdeploy-x86_64.AppImage --appdir AppDir \
+            --desktop-file screenshare/share-helper/packaging/share-helper.desktop \
+            --icon-file icons/mumble.svg \
+            --plugin qt --output appimage
+          mv ./*.AppImage dist/
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: share-helper-${{ matrix.name }}
+          path: dist/
+          compression-level: 9
+
+  client:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-26.04, type: static, arch: x86_64, compiler: gcc }
+          - { os: windows-2025, type: static, arch: x86_64, compiler: cl }
+    runs-on: ${{ matrix.os }}
+    env:
+      CMAKE_OPTIONS: -Dtests=OFF -Dsymbols=OFF -Ddisplay-install-paths=ON
+      MUMBLE_BUILD_NUMBER: "0"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Set environment variables
+        shell: bash
+        run: ./.github/workflows/set_environment_variables.sh "${{ matrix.os }}" "${{ matrix.type }}" "${{ matrix.arch }}" "${{ matrix.compiler }}" "${{ github.workspace }}"
+
+      - uses: actions/cache/restore@v5
+        with:
+          path: ${{ env.MUMBLE_ENVIRONMENT_DIR }}
+          key: ${{ env.MUMBLE_ENVIRONMENT_VERSION }}
+
+      - uses: ./.github/actions/install-dependencies
+        with:
+          type: ${{ matrix.type }}
+          os: ${{ matrix.os }}
+          arch: ${{ matrix.arch }}
+
+      - name: Build
+        shell: bash
+        run: ./.github/workflows/build.sh "${{ matrix.os }}" "${{ matrix.type }}" "${{ matrix.arch }}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: client-${{ matrix.os }}-${{ matrix.arch }}
+          compression-level: 9
+          path: |
+            build/mumble
+            build/**/mumble*.msi
+            build/**/mumble*.exe
+
+      - if: github.event_name != 'pull_request'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ env.MUMBLE_ENVIRONMENT_DIR }}
+          key: ${{ env.MUMBLE_ENVIRONMENT_VERSION }}

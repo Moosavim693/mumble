@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Mumble Screen Share
+Comment=Screen-share helper for the Mumble screenshare fork
+Exec=share-helper
+Icon=mumble
+Categories=Network;Chat;
+Terminal=false

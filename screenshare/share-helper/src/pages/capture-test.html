@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>share-helper · capture test</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+    body { margin: 0; padding: 16px; background: #111; color: #eee; }
+    button { background: #2f6fed; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px; font: inherit; margin-right: 8px; }
+    button.stop { background: #c0392b; }
+    video { width: 100%; max-height: 60vh; background: #000; margin-top: 12px; border-radius: 8px; }
+    pre { background: #1b1b1b; padding: 10px; border-radius: 6px; white-space: pre-wrap; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h2>Screen-capture test</h2>
+  <p>Phase 0 check: does getDisplayMedia() work inside QtWebEngine on this machine?</p>
+  <button id="start">Share screen</button>
+  <button id="stop" class="stop" disabled>Stop</button>
+  <video id="preview" autoplay muted playsinline></video>
+  <pre id="log"></pre>
+  <script>
+    const logEl = document.getElementById("log");
+    const log = (...a) => { logEl.textContent += a.map(x => typeof x === "string" ? x : JSON.stringify(x, null, 1)).join(" ") + "\n"; };
+    const report = (type, data = {}) => { try { window.shareBridge?.notify(type, JSON.stringify(data)); } catch (_) {} };
+
+    log("userAgent:", navigator.userAgent);
+    log("isSecureContext:", String(window.isSecureContext));
+    log("getDisplayMedia available:", String(!!navigator.mediaDevices?.getDisplayMedia));
+    window.addEventListener("sharebridgeready", () => { log("bridge: ready"); report("test-ready", { secure: window.isSecureContext }); });
+
+    let stream = null;
+    const startBtn = document.getElementById("start"), stopBtn = document.getElementById("stop");
+
+    startBtn.onclick = async () => {
+      try {
+        stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
+        document.getElementById("preview").srcObject = stream;
+        const v = stream.getVideoTracks()[0];
+        log("video track:", v.label, v.getSettings());
+        log("audio tracks:", String(stream.getAudioTracks().length));
+        v.onended = () => { log("capture ended"); report("stopped"); startBtn.disabled = false; stopBtn.disabled = true; };
+        startBtn.disabled = true; stopBtn.disabled = false;
+        report("started", { settings: v.getSettings(), audio: stream.getAudioTracks().length });
+      } catch (e) {
+        log("ERROR:", e.name, e.message);
+        report("error", { name: e.name, message: e.message });
+      }
+    };
+    stopBtn.onclick = () => { stream?.getTracks().forEach(t => t.stop()); stream = null; log("stopped"); report("stopped"); startBtn.disabled = false; stopBtn.disabled = true; };
+  </script>
+</body>
+</html>
