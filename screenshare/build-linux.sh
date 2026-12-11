@@ -25,7 +25,7 @@ if [[ "${SKIP_DEPS:-0}" != 1 ]] && command -v pacman >/dev/null; then
 	sudo pacman -S --needed \
 		base-devel cmake ninja git python \
 		qt6-base qt6-svg qt6-tools qt6-webengine qt6-webchannel \
-		protobuf openssl poco opus libsndfile alsa-lib libpulse libx11 libxi mesa
+		protobuf openssl poco boost opus libsndfile alsa-lib libpulse libx11 libxi mesa
 fi
 
 echo "==> share-helper"
