@@ -40,6 +40,7 @@
 #include "RichTextEditor.h"
 #include "Screen.h"
 #include "SearchDialog.h"
+#include "ScreenShare.h"
 #include "ServerHandler.h"
 #include "ServerInformation.h"
 #include "Settings.h"
@@ -580,6 +581,8 @@ void MainWindow::setupGui() {
 
 	qaTransmitModeSeparator = qtIconToolbar->insertSeparator(qaConfigDialog);
 	qaTransmitMode          = qtIconToolbar->insertWidget(qaTransmitModeSeparator, qcbTransmitMode);
+
+	m_screenShare = new ScreenShare(this, qtIconToolbar, qaTransmitMode);
 
 	connect(qcbTransmitMode, SIGNAL(activated(int)), this, SLOT(qcbTransmitMode_activated(int)));
 
@@ -3611,6 +3614,9 @@ void MainWindow::serverConnected() {
 }
 
 void MainWindow::serverDisconnected(QAbstractSocket::SocketError err, QString reason) {
+	if (m_screenShare)
+		m_screenShare->serverDisconnected();
+
 	// clear ChannelListener
 	Global::get().channelListenerManager->clear();
 

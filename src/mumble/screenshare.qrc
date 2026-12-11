@@ -1,0 +1,7 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+	<qresource prefix="/screenshare">
+		<file alias="share.svg">screenshare/share.svg</file>
+		<file alias="watch.svg">screenshare/watch.svg</file>
+	</qresource>
+</RCC>

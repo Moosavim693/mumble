@@ -2,7 +2,7 @@
 
 This branch (`screenshare`) adds one-click screen sharing to Mumble. It's based on upstream `v1.6.0-alpha2` (Qt 6). Server side, share page and plan: [Moosavim693/mumble-share](https://github.com/Moosavim693/mumble-share).
 
-Everything fork-specific lives under `screenshare/` plus `.github/workflows/screenshare.yml`, so rebasing onto newer upstream tags stays easy.
+Fork-specific code lives in `screenshare/`, `.github/workflows/screenshare.yml` and `src/mumble/ScreenShare.*` (+ `screenshare.qrc`, icons). Upstream files only get small hooks marked `m_screenShare` in `MainWindow.{h,cpp}`, `Messages.cpp` and `src/mumble/CMakeLists.txt`, so rebasing onto newer upstream tags stays easy.
 
 ## Pieces
 
@@ -18,7 +18,8 @@ Why two binaries: upstream supports only static builds on Windows, and QtWebEngi
 ```
 share-helper --test          built-in getDisplayMedia() test page
 share-helper --url <https>   open any https page (capture is allowed for that origin only)
-share-helper                 wait for commands from Mumble
+share-helper                 show the idle page and wait for commands
+share-helper --background    start hidden and wait for commands (how Mumble starts it)
 ```
 
 IPC: local socket `mumble-share-helper-<user>` (same OS user only), newline-delimited JSON.
@@ -39,6 +40,25 @@ Helper → Mumble:
 ```
 
 The page gets `window.shareBridge.notify(type, json)` through QWebChannel. It fires a `sharebridgeready` event on `window` when the bridge is ready.
+
+## How the client finds the server
+
+The token service adds `<!-- mumble-share:https://DOMAIN -->` to Murmur's welcome text (invisible in stock clients). When the client sees it, the **Share screen** and **Watch screens** toolbar buttons turn on. Clicking one:
+
+1. `POST /api/challenge {session}`. The server sends this session a private `lkauth:<code>` message over Ice; the client hides it.
+2. `POST /api/token {session, code}` returns a LiveKit token for room `ch-<channel>`.
+3. The client starts `share-helper --background` if it isn't running (next to the `mumble` binary, in `PATH`, or `MUMBLE_SHARE_HELPER`) and sends it `open`.
+
+Channel announcements ("X started sharing…") get their browser link rewritten to `mumble-share:watch`, which opens the viewer in share-helper. Moving channels re-joins the new room when watching and stops a share.
+
+## Building the client on Linux (Arch / Omarchy)
+
+```bash
+git clone --recursive -b screenshare https://github.com/Moosavim693/mumble.git
+cd mumble && ./screenshare/build-linux.sh
+```
+
+Builds both binaries against the system Qt, installs them to `~/.local/opt/mumble-share/` and adds a "Mumble (screen share)" launcher.
 
 ## Linux and Wayland
 

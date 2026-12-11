@@ -27,6 +27,7 @@
 #include "ChannelListenerManager.h"
 #include "PluginManager.h"
 #include "ProtoUtils.h"
+#include "ScreenShare.h"
 #include "ServerHandler.h"
 #include "TalkingUI.h"
 #include "User.h"
@@ -135,6 +136,8 @@ void MainWindow::msgServerSync(const MumbleProto::ServerSync &msg) {
 	Global::get().l->clearIgnore();
 	if (msg.has_welcome_text()) {
 		QString str = u8(msg.welcome_text());
+		if (m_screenShare)
+			m_screenShare->handleWelcomeText(str);
 		if (!str.isEmpty()) {
 			Global::get().l->log(Log::Information, tr("Welcome message: %1").arg(str));
 		}
@@ -190,6 +193,9 @@ void MainWindow::msgServerSync(const MumbleProto::ServerSync &msg) {
 
 	Global::get().sh->setServerSynchronized(true);
 
+	if (m_screenShare)
+		m_screenShare->serverSynchronized();
+
 	emit serverSynchronized();
 }
 
@@ -201,6 +207,8 @@ void MainWindow::msgServerSync(const MumbleProto::ServerSync &msg) {
 void MainWindow::msgServerConfig(const MumbleProto::ServerConfig &msg) {
 	if (msg.has_welcome_text()) {
 		QString str = u8(msg.welcome_text());
+		if (m_screenShare)
+			m_screenShare->handleWelcomeText(str);
 		if (!str.isEmpty()) {
 			Global::get().l->log(Log::Information, tr("Welcome message: %1").arg(str));
 		}
@@ -344,6 +352,9 @@ void MainWindow::msgUDPTunnel(const MumbleProto::UDPTunnel &) {
 ///
 /// @param msg The message object containing the respective information
 void MainWindow::msgUserState(const MumbleProto::UserState &msg) {
+	if (m_screenShare)
+		m_screenShare->handleUserState(msg);
+
 	ACTOR_INIT;
 	ClientUser *pSelf = ClientUser::get(Global::get().uiSession);
 	ClientUser *pDst  = ClientUser::get(msg.session());
@@ -1004,6 +1015,9 @@ void MainWindow::msgChannelRemove(const MumbleProto::ChannelRemove &msg) {
 ///
 /// @param msg The message object that contains information about the received text message
 void MainWindow::msgTextMessage(const MumbleProto::TextMessage &msg) {
+	if (m_screenShare && m_screenShare->interceptTextMessage(msg))
+		return;
+
 	ACTOR_INIT;
 	QString target;
 

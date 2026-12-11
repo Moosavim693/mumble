@@ -3,6 +3,7 @@ name: Screenshare build
 # Builds the two halves of the client on the `screenshare` branch:
 #   share-helper  Qt 6 shared + QtWebEngine (screen capture), Linux AppImage + Windows folder
 #   client        the Mumble fork itself, static, using upstream's build scripts
+#   client-arch   client + share-helper against Arch's system Qt (what build-linux.sh does)
 on:
   push:
     branches: [screenshare]
@@ -83,6 +84,35 @@ jobs:
           name: share-helper-${{ matrix.name }}
           path: dist/
           compression-level: 9
+
+  client-arch:
+    # Same path as screenshare/build-linux.sh on a desktop: system Qt 6 (with PipeWire).
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    steps:
+      - name: Install build deps
+        run: |
+          pacman -Syu --noconfirm --needed base-devel cmake ninja git python \
+            qt6-base qt6-svg qt6-tools qt6-webengine qt6-webchannel \
+            protobuf openssl opus libsndfile alsa-lib libpulse libx11 libxi mesa
+
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+          submodules: recursive
+
+      - name: Build (build-linux.sh)
+        env:
+          SKIP_DEPS: "1"
+          PREFIX: ${{ github.workspace }}/dist/mumble-share
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          ./screenshare/build-linux.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mumble-share-arch-x86_64
+          path: dist/mumble-share
 
   client:
     strategy:

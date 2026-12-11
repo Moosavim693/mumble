@@ -61,7 +61,9 @@ int main(int argc, char *argv[]) {
     QCommandLineOption testOpt(QStringLiteral("test"), QStringLiteral("Open the built-in screen-capture test page."));
     QCommandLineOption urlOpt(QStringLiteral("url"), QStringLiteral("Open this https page."), QStringLiteral("url"));
     QCommandLineOption noIpcOpt(QStringLiteral("no-ipc"), QStringLiteral("Don't listen for commands from Mumble."));
-    parser.addOptions({ testOpt, urlOpt, noIpcOpt });
+    QCommandLineOption backgroundOpt(QStringLiteral("background"),
+                                     QStringLiteral("Start hidden and wait for commands (used by Mumble)."));
+    parser.addOptions({ testOpt, urlOpt, noIpcOpt, backgroundOpt });
     parser.process(app);
 
     QJsonObject startCmd;
@@ -72,8 +74,9 @@ int main(int argc, char *argv[]) {
     else
         startCmd = { { "cmd", "raise" } };
 
-    const bool useIpc = !parser.isSet(noIpcOpt);
-    if (useIpc && forwardToRunningInstance(startCmd))
+    const bool background = parser.isSet(backgroundOpt);
+    const bool useIpc     = !parser.isSet(noIpcOpt) || background;
+    if (useIpc && forwardToRunningInstance(background ? QJsonObject{ { "cmd", "ping" } } : startCmd))
         return 0;
 
     HelperWindow window;
@@ -84,6 +87,10 @@ int main(int argc, char *argv[]) {
         QObject::connect(&ipc, &IpcServer::command, &window, &HelperWindow::handleCommand);
         QObject::connect(&window, &HelperWindow::pageEvent, &ipc, &IpcServer::broadcast);
     }
+
+    // Started by Mumble: stay hidden until it sends "open". Closing the window later quits.
+    if (background)
+        return app.exec();
 
     // First instance with no arguments: show the home page instead of a blank window.
     if (startCmd.value(QStringLiteral("cmd")).toString() == QLatin1String("raise"))

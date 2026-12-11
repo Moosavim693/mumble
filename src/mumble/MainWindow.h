@@ -26,6 +26,8 @@
 
 #include "ui_MainWindow.h"
 
+class ScreenShare;
+
 #define MB_QEVENT (QEvent::User + 939)
 #define OU_QEVENT (QEvent::User + 940)
 
@@ -196,6 +198,9 @@ protected:
 	MUComboBox *qcbTransmitMode;
 	QAction *qaTransmitMode;
 	QAction *qaTransmitModeSeparator;
+
+	/// mumble-share fork: screen sharing (ScreenShare.cpp)
+	ScreenShare *m_screenShare = nullptr;
 
 	Search::SearchDialog *m_searchDialog = nullptr;
 

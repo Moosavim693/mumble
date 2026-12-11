@@ -77,6 +77,7 @@ endif()
 find_pkg(Qt6
 	COMPONENTS
 		Concurrent
+		Network
 		Sql
 		Svg
 		Widgets
@@ -221,6 +222,9 @@ set(MUMBLE_SOURCES
 	"SearchDialog.cpp"
 	"SearchDialog.h"
 	"SearchDialog.ui"
+	"ScreenShare.cpp"
+	"ScreenShare.h"
+	"screenshare.qrc"
 	"ServerHandler.cpp"
 	"ServerHandler.h"
 	"ServerInformation.cpp"
@@ -565,6 +569,7 @@ target_link_libraries(mumble_client_object_lib
 		shared
 		utfcpp
 		Qt6::Concurrent
+		Qt6::Network
 		Qt6::Sql
 		Qt6::Svg
 		Qt6::Widgets
