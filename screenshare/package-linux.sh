@@ -27,13 +27,16 @@ NAME="mumble-share"
 export PATH="$QT_ROOT_DIR/bin:$PATH"
 mkdir -p "$OUT" "$WORK"
 
-# Drop SQL drivers Mumble doesn't use (only SQLite). linuxdeploy fails on their
-# missing client libraries (libmysqlclient, libpq, ...). Remove the plugin and its
-# CMake package together, or find_package(Qt6 Sql) breaks on the next run.
-for d in PSQL MYSQL ODBC MIMER IBASE OCI DB2; do
-	lower=$(echo "$d" | tr '[:upper:]' '[:lower:]')
-	rm -f "$QT_ROOT_DIR/plugins/sqldrivers/libqsql$lower.so" \
-		"$QT_ROOT_DIR"/lib/cmake/Qt6Sql/Qt6Q${d}DriverPlugin*.cmake
+# Keep only the SQLite driver (all Mumble uses). linuxdeploy fails on the other
+# drivers' missing client libraries (libmysqlclient, libpq, ...). Remove each plugin
+# together with its CMake package, or find_package(Qt6 Sql) breaks on the next run.
+for f in "$QT_ROOT_DIR"/plugins/sqldrivers/*.so; do
+	[ -e "$f" ] || continue
+	case "$(basename "$f")" in libqsqlite.so) ;; *) rm -f "$f" ;; esac
+done
+for f in "$QT_ROOT_DIR"/lib/cmake/Qt6Sql/Qt6Q*DriverPlugin*.cmake; do
+	[ -e "$f" ] || continue
+	case "$(basename "$f")" in Qt6QSQLiteDriverPlugin*) ;; *) rm -f "$f" ;; esac
 done
 
 echo "==> share-helper"
