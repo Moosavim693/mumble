@@ -31,6 +31,13 @@ env:
 
 jobs:
   build:
+    # Up to two sequential attempts. Each stops itself before GitHub's job limit and
+    # saves the compiler cache, so the second one resumes where the first stopped.
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        attempt: [1, 2]
     runs-on: ubuntu-24.04
     timeout-minutes: 355
     steps:
@@ -52,11 +59,15 @@ jobs:
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Work dir on the big disk
+      - name: Work dir and swap on the big disk
         if: steps.check.outputs.skip != 'true'
         run: |
           sudo mkdir -p "$WORK" && sudo chown "$USER" "$WORK"
-          df -h / /mnt
+          # Blink's jumbo units need a lot of RAM; without swap the runner gets killed.
+          sudo swapoff -a || true
+          sudo fallocate -l 16G /mnt/swapfile && sudo chmod 600 /mnt/swapfile
+          sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
+          free -g; df -h / /mnt
 
       - name: Build deps
         if: steps.check.outputs.skip != 'true'
@@ -123,25 +134,44 @@ jobs:
           grep -i -B2 -A2 "pipewire" config.summary || true
 
       - name: Build (long)
+        id: build
         if: steps.check.outputs.skip != 'true'
         env:
           CCACHE_DIR: ${{ env.WORK }}/ccache
-          CCACHE_MAXSIZE: 6G
+          CCACHE_MAXSIZE: 9G
         run: |
           cd "$WORK/build"
           ccache -z
-          cmake --build . --parallel 4
+          ( while sleep 600; do
+              echo "== $(date -u +%H:%M) $(free -g | awk '/Mem/{print "mem used " $3 "G avail " $7 "G"}') $(free -g | awk '/Swap/{print "swap used " $3 "G"}') $(df -h /mnt | awk 'NR==2{print "mnt free " $4}')"
+            done ) &
+          set +e
+          timeout --signal=INT 285m cmake --build . --parallel 4
+          rc=$?
+          set -e
           ccache -s
+          echo "build exit code: $rc"
+          if [ "$rc" -eq 0 ]; then echo "done=true" >> "$GITHUB_OUTPUT"; else echo "done=false" >> "$GITHUB_OUTPUT"; fi
+          # 124 = stopped by our own time limit: not an error, the next attempt resumes.
+          [ "$rc" -eq 0 ] || [ "$rc" -eq 124 ] || [ "$rc" -eq 130 ] || exit "$rc"
 
       - name: Save ccache
         if: always() && steps.check.outputs.skip != 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ env.WORK }}/ccache
-          key: ccache-qtwebengine-${{ env.QT_VERSION }}-${{ github.run_id }}
+          key: ccache-qtwebengine-${{ env.QT_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.attempt }}
+
+      - name: Not finished yet
+        if: steps.check.outputs.skip != 'true' && steps.build.outputs.done != 'true'
+        run: |
+          if [ "${{ matrix.attempt }}" = "2" ]; then
+            echo "::error::Still not finished after two attempts; re-run the workflow to continue from the cache."; exit 1
+          fi
+          echo "Out of time for this attempt; the next one resumes from the saved cache."
 
       - name: Install into Qt and verify PipeWire
-        if: steps.check.outputs.skip != 'true'
+        if: steps.check.outputs.skip != 'true' && steps.build.outputs.done == 'true'
         run: |
           cd "$WORK/build" && cmake --install .
           lib="$QT_ROOT_DIR/lib/libQt6WebEngineCore.so.$QT_VERSION"
@@ -152,7 +182,7 @@ jobs:
           rm -rf "$QT_ROOT_DIR/doc" "$QT_ROOT_DIR/examples"
 
       - name: Publish
-        if: steps.check.outputs.skip != 'true'
+        if: steps.check.outputs.skip != 'true' && steps.build.outputs.done == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
