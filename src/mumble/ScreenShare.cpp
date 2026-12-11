@@ -145,7 +145,7 @@ bool ScreenShare::interceptTextMessage(const MumbleProto::TextMessage &msg) {
 		const QString browserLink = m_base + QStringLiteral("/watch/");
 		if (text.contains(browserLink)) {
 			QString rewritten = text;
-			rewritten.replace(browserLink, LinkScheme + QStringLiteral(":watch"));
+			rewritten.replace(browserLink, QString(LinkScheme + QStringLiteral(":watch")));
 			rewritten.replace(BrowserLabel, tr("Watch"));
 			const QString server = tr("Server", "message from");
 			Global::get().l->log(Log::TextMessage, tr("(Channel) %1: %2").arg(server).arg(rewritten),
@@ -269,7 +269,7 @@ void ScreenShare::openInHelper(const QJsonObject &grant) {
 	updateActions();
 	sendToHelper(QJsonObject{
 		{ QStringLiteral("cmd"), QStringLiteral("open") },
-		{ QStringLiteral("pageUrl"), m_base + QStringLiteral("/share/") },
+		{ QStringLiteral("pageUrl"), QString(m_base + QStringLiteral("/share/")) },
 		{ QStringLiteral("mode"), m_mode == Mode::Share ? QStringLiteral("share") : QStringLiteral("view") },
 		{ QStringLiteral("livekitUrl"), grant.value(QStringLiteral("url")) },
 		{ QStringLiteral("token"), grant.value(QStringLiteral("token")) },
@@ -303,7 +303,9 @@ void ScreenShare::fail(const QString &message) {
 
 void ScreenShare::sendToHelper(const QJsonObject &cmd) {
 	if (m_helper->state() == QLocalSocket::ConnectedState) {
-		m_helper->write(QJsonDocument(cmd).toJson(QJsonDocument::Compact) + '\n');
+		QByteArray line = QJsonDocument(cmd).toJson(QJsonDocument::Compact);
+		line.append('\n');
+		m_helper->write(line);
 		m_helper->flush();
 		return;
 	}
@@ -416,7 +418,7 @@ void ScreenShare::updateActions() {
 }
 
 QNetworkReply *ScreenShare::post(const QString &path, const QJsonObject &body) {
-	QNetworkRequest request(QUrl(m_base + path));
+	QNetworkRequest request(QUrl(QString(m_base + path)));
 	request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
 	request.setTransferTimeout(HttpTimeoutMs);
 	return m_net->post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));

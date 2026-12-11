@@ -94,7 +94,7 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed base-devel cmake ninja git python \
             qt6-base qt6-svg qt6-tools qt6-webengine qt6-webchannel \
-            protobuf openssl opus libsndfile alsa-lib libpulse libx11 libxi mesa
+            protobuf openssl poco opus libsndfile alsa-lib libpulse libx11 libxi mesa
 
       - uses: actions/checkout@v6
         with:
