@@ -56,6 +56,11 @@
 #include <CLI/CLI.hpp>
 
 #include <QLocale>
+#include <QtCore/QDir>
+#include <QtCore/QFile>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
+#include <QtCore/QStandardPaths>
 #include <QScreen>
 #include <QtCore/QProcess>
 #include <QtGui/QDesktopServices>
@@ -377,6 +382,77 @@ CLIOptions parseCLI(int argc, char **argv) {
 	return options;
 }
 
+// Screen-share build: run as its own app ("MumbleShare") so it never shares settings,
+// window layout or the single-instance lock with a stock Mumble installed next to it.
+// Settings live in <config>/Mumble/MumbleShare/, data in <data>/Mumble/MumbleShare/.
+#define MUMBLE_SHARE_APP_NAME "MumbleShare"
+#define MUMBLE_SHARE_DBUS_SERVICE "space.nextnet.mumbleshare"
+#define MUMBLE_SHARE_DBUS_SERVICE_LEGACY "space.nextnet.mumbleshare.legacy"
+
+static void stripWindowLayout(QJsonObject &obj) {
+	static const QStringList layoutKeys = { QStringLiteral("window_geometry"),
+											QStringLiteral("minimal_view_window_geometry"),
+											QStringLiteral("window_state"),
+											QStringLiteral("minimal_view_window_state"),
+											QStringLiteral("config_geometry"),
+											QStringLiteral("connect_dialog_geometry"),
+											QStringLiteral("connect_dialog_header_state"),
+											QStringLiteral("overlay_header_state"),
+											QStringLiteral("ptt_window_geometry"),
+											QStringLiteral("database_location") };
+	for (const QString &key : layoutKeys)
+		obj.remove(key);
+	for (const QString &key : obj.keys()) {
+		if (obj.value(key).isObject()) {
+			QJsonObject child = obj.value(key).toObject();
+			stripWindowLayout(child);
+			obj.insert(key, child);
+		}
+	}
+}
+
+// First launch only: copy a stock Mumble's settings (certificate, audio, shortcuts) and
+// database (favourites, per-server data), minus saved window layouts, which the stock
+// client may have written with a different Mumble/Qt version.
+static void importStockMumbleSettings() {
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MAC)
+	const QString ownConfigDir = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+	const QString ownDataDir   = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+	const QString ownSettings  = ownConfigDir + QStringLiteral("/mumble_settings.json");
+	if (QFile::exists(ownSettings))
+		return;
+
+	QDir().mkpath(ownConfigDir);
+	QDir().mkpath(ownDataDir);
+
+	const QString stockConfigDir =
+		QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/Mumble/Mumble");
+	const QString stockDataDir =
+		QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/Mumble/Mumble");
+
+	QString stockDatabase = stockDataDir + QStringLiteral("/mumble.sqlite");
+
+	QFile stockFile(stockConfigDir + QStringLiteral("/mumble_settings.json"));
+	if (stockFile.open(QIODevice::ReadOnly)) {
+		const QJsonDocument doc = QJsonDocument::fromJson(stockFile.readAll());
+		if (doc.isObject()) {
+			QJsonObject root = doc.object();
+			const QString customDb = root.value(QStringLiteral("database_location")).toString();
+			if (!customDb.isEmpty() && QFile::exists(customDb))
+				stockDatabase = customDb;
+			stripWindowLayout(root);
+			QFile out(ownSettings);
+			if (out.open(QIODevice::WriteOnly | QIODevice::Truncate))
+				out.write(QJsonDocument(root).toJson());
+		}
+	}
+
+	const QString ownDatabase = ownDataDir + QStringLiteral("/mumble.sqlite");
+	if (!QFile::exists(ownDatabase) && QFile::exists(stockDatabase))
+		QFile::copy(stockDatabase, ownDatabase);
+#endif
+}
+
 int main(int argc, char **argv) {
 	int res = 0;
 
@@ -397,12 +473,14 @@ int main(int argc, char **argv) {
 
 	// Initialize application object.
 	MumbleApplication a(argc, argv);
-	a.setApplicationName(QLatin1String("Mumble"));
+	a.setApplicationName(QLatin1String(MUMBLE_SHARE_APP_NAME));
 	a.setOrganizationName(QLatin1String("Mumble"));
 	a.setOrganizationDomain(QLatin1String("mumble.info"));
 	a.setQuitOnLastWindowClosed(false);
 
-	a.setDesktopFileName("info.mumble.Mumble");
+	a.setDesktopFileName("mumble-share");
+
+	importStockMumbleSettings();
 
 #ifdef Q_OS_WIN
 	a.installNativeEventFilter(&a);
@@ -582,7 +660,7 @@ int main(int argc, char **argv) {
 		QMap< QString, QVariant > param;
 		QString rpcCommand = QString::fromStdString(*options.rpcCommand);
 		param.insert(rpcCommand, rpcCommand);
-		sent = SocketRPC::send(QLatin1String("Mumble"), QLatin1String("self"), param);
+		sent = SocketRPC::send(QLatin1String(MUMBLE_SHARE_APP_NAME), QLatin1String("self"), param);
 		if (sent) {
 			return 0;
 		} else {
@@ -598,42 +676,42 @@ int main(int argc, char **argv) {
 #endif
 			bool sent = false;
 #ifdef USE_DBUS
-			QDBusInterface qdbi(QLatin1String("info.mumble.mumble"), QLatin1String("/"),
+			QDBusInterface qdbi(QLatin1String(MUMBLE_SHARE_DBUS_SERVICE), QLatin1String("/"),
 								QLatin1String("info.mumble.Mumble"));
 
 			QDBusMessage reply = qdbi.call(QLatin1String("openUrl"), QLatin1String(url.toEncoded()));
 			sent               = (reply.type() == QDBusMessage::ReplyMessage);
 
 			if (!sent) {
-				QDBusInterface qdbiLegacy(QLatin1String("net.sourceforge.mumble.mumble"), QLatin1String("/"),
+				QDBusInterface qdbiLegacy(QLatin1String(MUMBLE_SHARE_DBUS_SERVICE_LEGACY), QLatin1String("/"),
 										  QLatin1String("net.sourceforge.mumble.Mumble"));
 
 				reply = qdbiLegacy.call(QLatin1String("openUrl"), QLatin1String(url.toEncoded()));
 				sent  = (reply.type() == QDBusMessage::ReplyMessage);
 			}
 #else
-			sent = SocketRPC::send(QLatin1String("Mumble"), QLatin1String("url"), param);
+			sent = SocketRPC::send(QLatin1String(MUMBLE_SHARE_APP_NAME), QLatin1String("url"), param);
 #endif
 			if (sent)
 				return 0;
 		} else {
 			bool sent = false;
 #ifdef USE_DBUS
-			QDBusInterface qdbi(QLatin1String("info.mumble.mumble"), QLatin1String("/"),
+			QDBusInterface qdbi(QLatin1String(MUMBLE_SHARE_DBUS_SERVICE), QLatin1String("/"),
 								QLatin1String("info.mumble.Mumble"));
 
 			QDBusMessage reply = qdbi.call(QLatin1String("focus"));
 			sent               = (reply.type() == QDBusMessage::ReplyMessage);
 
 			if (!sent) {
-				QDBusInterface qdbiLegacy(QLatin1String("net.sourceforge.mumble.mumble"), QLatin1String("/"),
+				QDBusInterface qdbiLegacy(QLatin1String(MUMBLE_SHARE_DBUS_SERVICE_LEGACY), QLatin1String("/"),
 										  QLatin1String("net.sourceforge.mumble.Mumble"));
 
 				reply = qdbiLegacy.call(QLatin1String("focus"));
 				sent  = (reply.type() == QDBusMessage::ReplyMessage);
 			}
 #else
-			sent = SocketRPC::send(QLatin1String("Mumble"), QLatin1String("focus"));
+			sent = SocketRPC::send(QLatin1String(MUMBLE_SHARE_APP_NAME), QLatin1String("focus"));
 #endif
 			if (sent)
 				return 0;
@@ -829,11 +907,11 @@ int main(int argc, char **argv) {
 	new MumbleDBus(Global::get().mw);
 	new MumbleDBusLegacy(Global::get().mw);
 	QDBusConnection::sessionBus().registerObject(QLatin1String("/"), Global::get().mw);
-	QDBusConnection::sessionBus().registerService(QLatin1String("info.mumble.mumble"));
-	QDBusConnection::sessionBus().registerService(QLatin1String("net.sourceforge.mumble.mumble"));
+	QDBusConnection::sessionBus().registerService(QLatin1String(MUMBLE_SHARE_DBUS_SERVICE));
+	QDBusConnection::sessionBus().registerService(QLatin1String(MUMBLE_SHARE_DBUS_SERVICE_LEGACY));
 #endif
 
-	SocketRPC *srpc = new SocketRPC(QLatin1String("Mumble"));
+	SocketRPC *srpc = new SocketRPC(QLatin1String(MUMBLE_SHARE_APP_NAME));
 
 	Global::get().l->log(Log::Information, MainWindow::tr("Welcome to Mumble."));
 

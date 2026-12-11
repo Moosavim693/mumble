@@ -85,7 +85,38 @@ export APPIMAGE_EXTRACT_AND_RUN=1
 export QMAKE="$QT_ROOT_DIR/bin/qmake"
 export EXTRA_PLATFORM_PLUGINS="libqwayland-egl.so;libqwayland-generic.so"
 
+# Wayland: the platform plugin alone isn't enough. Without the client buffer
+# integrations (wayland-egl) Qt falls back to no GPU and QQuickWidget / QRhi fail.
+EXTRA_DEPS=()
+for d in wayland-graphics-integration-client wayland-decoration-client wayland-shell-integration; do
+	if [ -d "$QT_ROOT_DIR/plugins/$d" ]; then
+		mkdir -p "$APPDIR/usr/plugins"
+		cp -a "$QT_ROOT_DIR/plugins/$d" "$APPDIR/usr/plugins/"
+		EXTRA_DEPS+=(--deploy-deps-only "$APPDIR/usr/plugins/$d")
+	fi
+done
+
+# NSS: Chromium links libnss3 (bundled) but dlopens libsoftokn3/libfreeblpriv3 at
+# runtime. If those aren't next to the bundled libnss3, the host's newer ones load
+# and fail on symbol versions (NSSUTIL_3.108 not found), which kills the share
+# window. Ship the matching modules both beside libnss3 and in nss/ (Debian layout).
+NSS_SRC=""
+for d in /usr/lib/x86_64-linux-gnu/nss /usr/lib/x86_64-linux-gnu; do
+	[ -e "$d/libsoftokn3.so" ] && { NSS_SRC="$d"; break; }
+done
+[ -n "$NSS_SRC" ] || { echo "libsoftokn3.so not found (install libnss3)" >&2; exit 1; }
+mkdir -p "$APPDIR/usr/lib/nss"
+for f in libsoftokn3 libfreeblpriv3 libfreebl3 libnssdbm3; do
+	for ext in so chk; do
+		[ -e "$NSS_SRC/$f.$ext" ] || continue
+		cp -L "$NSS_SRC/$f.$ext" "$APPDIR/usr/lib/nss/"
+		cp -L "$NSS_SRC/$f.$ext" "$APPDIR/usr/lib/"
+	done
+done
+EXTRA_DEPS+=(--deploy-deps-only "$APPDIR/usr/lib/nss")
+
 ./linuxdeploy-x86_64.AppImage --appdir "$APPDIR" \
+	"${EXTRA_DEPS[@]}" \
 	--executable "$APPDIR/usr/bin/mumble" \
 	--executable "$APPDIR/usr/bin/share-helper" \
 	--desktop-file "$WORK/$NAME.desktop" \
@@ -102,6 +133,9 @@ for f in usr/bin/mumble usr/bin/share-helper; do
 done
 ls "$APPDIR"/usr/lib/libprotobuf* >/dev/null
 find "$APPDIR" -name QtWebEngineProcess -type f | grep -q . || { echo "QtWebEngineProcess not bundled" >&2; exit 1; }
+[ -e "$APPDIR/usr/lib/libsoftokn3.so" ] || { echo "NSS softokn not bundled" >&2; exit 1; }
+ls "$APPDIR"/usr/plugins/wayland-graphics-integration-client/*egl* >/dev/null 2>&1 \
+	|| { echo "wayland-egl client integration not bundled" >&2; exit 1; }
 grep -c -a pw_stream_new "$APPDIR"/usr/lib/libQt6WebEngineCore.so.6 >/dev/null \
 	|| { echo "bundled QtWebEngine has no PipeWire" >&2; exit 1; }
 
