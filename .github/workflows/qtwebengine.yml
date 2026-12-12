@@ -145,9 +145,19 @@ jobs:
           ( while sleep 600; do
               echo "== $(date -u +%H:%M) $(free -g | awk '/Mem/{print "mem used " $3 "G avail " $7 "G"}') $(free -g | awk '/Swap/{print "swap used " $3 "G"}') $(df -h /mnt | awk 'NR==2{print "mnt free " $4}')"
             done ) &
+          # Chromium's GN graph misses a few generated-header deps (extensions mojom /
+          # api headers). With a warm ccache, compiles can overtake the generators and
+          # fail; a second ninja pass finds the headers generated and continues.
+          deadline=$(( $(date +%s) + 285 * 60 ))
           set +e
-          timeout --signal=INT 285m cmake --build . --parallel 4
-          rc=$?
+          for try in 1 2 3; do
+            left=$(( (deadline - $(date +%s)) / 60 ))
+            if [ "$left" -le 5 ]; then rc=124; break; fi
+            timeout --signal=INT "${left}m" cmake --build . --parallel 4
+            rc=$?
+            if [ "$rc" -eq 0 ] || [ "$rc" -eq 124 ] || [ "$rc" -eq 130 ]; then break; fi
+            echo "::warning::build pass $try failed (exit $rc), running ninja again"
+          done
           set -e
           ccache -s
           echo "build exit code: $rc"
