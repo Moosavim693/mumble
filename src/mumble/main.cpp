@@ -411,11 +411,19 @@ static void stripWindowLayout(QJsonObject &obj) {
 	}
 }
 
+// The same directory for the stock client: <...>/Mumble/MumbleShare -> <...>/Mumble/Mumble.
+static QString stockSibling(const QString &ownDir) {
+	QDir dir(ownDir);
+	if (dir.dirName() != QLatin1String(MUMBLE_SHARE_APP_NAME) || !dir.cdUp())
+		return QString();
+	return dir.filePath(QStringLiteral("Mumble"));
+}
+
 // First launch only: copy a stock Mumble's settings (certificate, audio, shortcuts) and
 // database (favourites, per-server data), minus saved window layouts, which the stock
-// client may have written with a different Mumble/Qt version.
+// client may have written with a different Mumble/Qt version. Matters most on Windows,
+// where the installer replaces the stock client.
 static void importStockMumbleSettings() {
-#if defined(Q_OS_UNIX) && !defined(Q_OS_MAC)
 	const QString ownConfigDir = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
 	const QString ownDataDir   = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 	const QString ownSettings  = ownConfigDir + QStringLiteral("/mumble_settings.json");
@@ -425,15 +433,24 @@ static void importStockMumbleSettings() {
 	QDir().mkpath(ownConfigDir);
 	QDir().mkpath(ownDataDir);
 
-	const QString stockConfigDir =
-		QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/Mumble/Mumble");
-	const QString stockDataDir =
-		QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/Mumble/Mumble");
+	// Stock Mumble writes mumble_settings.json to AppConfigLocation and keeps
+	// mumble.sqlite in AppDataLocation; older versions used the other app dirs.
+	const QStringList ownDirs = { ownConfigDir, QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation),
+								  ownDataDir };
+	QString stockSettings;
+	QString stockDatabase;
+	for (const QString &own : ownDirs) {
+		const QString stock = stockSibling(own);
+		if (stock.isEmpty())
+			continue;
+		if (stockSettings.isEmpty() && QFile::exists(stock + QStringLiteral("/mumble_settings.json")))
+			stockSettings = stock + QStringLiteral("/mumble_settings.json");
+		if (stockDatabase.isEmpty() && QFile::exists(stock + QStringLiteral("/mumble.sqlite")))
+			stockDatabase = stock + QStringLiteral("/mumble.sqlite");
+	}
 
-	QString stockDatabase = stockDataDir + QStringLiteral("/mumble.sqlite");
-
-	QFile stockFile(stockConfigDir + QStringLiteral("/mumble_settings.json"));
-	if (stockFile.open(QIODevice::ReadOnly)) {
+	QFile stockFile(stockSettings);
+	if (!stockSettings.isEmpty() && stockFile.open(QIODevice::ReadOnly)) {
 		const QJsonDocument doc = QJsonDocument::fromJson(stockFile.readAll());
 		if (doc.isObject()) {
 			QJsonObject root = doc.object();
@@ -448,9 +465,8 @@ static void importStockMumbleSettings() {
 	}
 
 	const QString ownDatabase = ownDataDir + QStringLiteral("/mumble.sqlite");
-	if (!QFile::exists(ownDatabase) && QFile::exists(stockDatabase))
+	if (!stockDatabase.isEmpty() && !QFile::exists(ownDatabase))
 		QFile::copy(stockDatabase, ownDatabase);
-#endif
 }
 
 int main(int argc, char **argv) {

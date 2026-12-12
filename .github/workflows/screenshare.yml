@@ -138,6 +138,9 @@ jobs:
           path: dist/mumble-share
 
   client:
+    # Windows: share-helper is built first and dropped into build\share-helper, so the
+    # client installer (installer/ClientInstaller.cs) ships it next to mumble.exe.
+    needs: [share-helper]
     strategy:
       fail-fast: false
       matrix:
@@ -147,7 +150,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       CMAKE_OPTIONS: -Dtests=OFF -Dsymbols=OFF -Ddisplay-install-paths=ON
-      MUMBLE_BUILD_NUMBER: "0"
+      # Version 1.6.<run number>: every build's installer is newer than the last one, so
+      # it upgrades in place (MSI won't replace a product with the same version).
+      MUMBLE_BUILD_NUMBER: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -169,6 +174,13 @@ jobs:
           os: ${{ matrix.os }}
           arch: ${{ matrix.arch }}
 
+      - name: share-helper for the installer
+        if: runner.os == 'Windows'
+        uses: actions/download-artifact@v5
+        with:
+          name: share-helper-windows-x86_64
+          path: build
+
       - name: Build
         shell: bash
         run: ./.github/workflows/build.sh "${{ matrix.os }}" "${{ matrix.type }}" "${{ matrix.arch }}"
@@ -189,10 +201,9 @@ jobs:
           key: ${{ env.MUMBLE_ENVIRONMENT_VERSION }}
 
   release:
-    # Runs on share-v* tags. Windows ships as a portable zip: the client MSI unpacked with
-    # msiexec /a (so every DLL the installer has is included) plus share-helper\ next to
-    # mumble.exe, where the client looks for it. The installers themselves aren't
-    # published because they install over a stock Mumble.
+    # Runs on share-v* tags. Windows ships two ways: the installer (replaces a stock
+    # Mumble in Program Files, share-helper included) and a portable zip (the same MSI
+    # unpacked with msiexec /a).
     needs: [share-helper, client, linux-bundle]
     if: always() && startsWith(github.ref, 'refs/tags/share-v') && needs.client.result == 'success' && needs.share-helper.result == 'success'
     runs-on: windows-2025
@@ -223,12 +234,24 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP 'pkg\mumble-share'
           New-Item -ItemType Directory -Force $out | Out-Null
           Copy-Item (Join-Path $exe.DirectoryName '*') $out -Recurse
-          Copy-Item art/share-helper-windows-x86_64/share-helper $out -Recurse
+          if (-not (Test-Path (Join-Path $out 'share-helper'))) {
+            Copy-Item art/share-helper-windows-x86_64/share-helper $out -Recurse
+          }
           foreach ($f in @('mumble.exe', 'speexdsp.dll', 'share-helper\share-helper.exe', 'share-helper\Qt6WebEngineCore.dll')) {
             if (-not (Test-Path (Join-Path $out $f))) { throw "$f missing from the Windows package" }
           }
           New-Item -ItemType Directory -Force release | Out-Null
           Compress-Archive -Path $out -DestinationPath "release\mumble-share-$ver-windows-x64.zip"
+
+      - name: Windows installer
+        shell: pwsh
+        run: |
+          # The bundle .exe: installs the VC++ runtime if needed, then the MSI, which
+          # replaces an older stock Mumble in Program Files\Mumble\client.
+          $ver = "$env:GITHUB_REF_NAME" -replace '^share-v', ''
+          $setup = Get-ChildItem art/client-windows-2025-x86_64 -Recurse -Filter 'mumble_client-*.exe' | Select-Object -First 1
+          if (-not $setup) { throw "client installer .exe not found in the client artifact" }
+          Copy-Item $setup.FullName "release\mumble-share-$ver-windows-x64-setup.exe"
 
       - name: Linux files and checksums
         shell: bash

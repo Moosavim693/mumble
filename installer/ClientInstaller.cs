@@ -26,7 +26,9 @@ public struct Features {
 
 public class ClientInstaller : MumbleInstall {
 
-	public const string s_Name = "Mumble (client)";
+	// Screen-share fork: same UpgradeCode as the official client on purpose, so this
+	// installer replaces an installed (older) stock Mumble in %ProgramFiles%\Mumble\client.
+	public const string s_Name = "Mumble (screen share)";
 	public const string s_UpgradeGuid = "D269FC55-4F2C-4285-9AA9-4D034AF305C4";
 
 	public static string GetMSIPath(string version, string arch) {
@@ -188,7 +190,16 @@ public class ClientInstaller : MumbleInstall {
 		pluginDir.Files = pluginFiles;
 
 		menuDir.Dirs = new Dir[] { shortcutDir };
-		installDir.Dirs = new Dir[] { licenseDir, pluginDir };
+
+		// share-helper (screen capture, Qt WebEngine) goes next to mumble.exe, where the
+		// client looks for it. CI puts the windeployqt'd folder at build\share-helper.
+		if (System.IO.File.Exists(@"..\..\share-helper\share-helper.exe")) {
+			var helperDir = new Dir("share-helper", new Files(@"..\..\share-helper\*.*"));
+			installDir.Dirs = new Dir[] { licenseDir, pluginDir, helperDir };
+		} else {
+			Console.WriteLine("WARNING - share-helper not found next to the build, building the installer without it.");
+			installDir.Dirs = new Dir[] { licenseDir, pluginDir };
+		}
 		productDir.Dirs = new Dir[] { installDir };
 		progsDir.Dirs = new Dir[] { productDir};
 
