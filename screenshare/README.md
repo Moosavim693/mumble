@@ -71,6 +71,17 @@ cd mumble && ./screenshare/docker/build.sh
 
 Output: `dist/Mumble_Screen_Share-<sha>-x86_64.AppImage` and `dist/mumble-share-<sha>-linux-x86_64.tar.gz`. The first run needs Qt WebEngine with PipeWire: the script downloads the CI-built one when it's published, otherwise it compiles it (hours, ~40 GB in `~/.cache/mumble-share-build`, ~2 GB RAM per job; re-run to resume). `BUILD_QTWEBENGINE=1` forces the local compile, `JOBS=N` limits parallel jobs.
 
+## Releasing
+
+Push a `share-v*` tag and CI builds and publishes a GitHub release: the Linux AppImage and tar.gz, a portable Windows zip (Mumble plus `share-helper\`), and `SHA256SUMS`. Or let your machine drive it:
+
+```bash
+screenshare/release.sh share-v0.1.0                # tag, wait for CI, publish with your gh login
+screenshare/release.sh share-v0.1.0 --local-linux  # build the Linux files here in Docker instead
+```
+
+The script works even when the workflow's token can't publish: it downloads CI's `release-files` artifact and uploads with your own `gh` login. Release notes come from `screenshare/release-notes.md`.
+
 ## Linux and Wayland
 
 qt.io's prebuilt QtWebEngine (the one CI bundles in the AppImage) is built **without PipeWire**, so it can't capture the screen on Wayland. Distro packages usually have it (Arch: `-DQT_FEATURE_webengine_webrtc_pipewire=ON`). Until there's a Flatpak, build against your system Qt on Wayland:

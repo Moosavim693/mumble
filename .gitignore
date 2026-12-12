@@ -51,3 +51,8 @@ compile_commands.json
 __pycache__/
 CMakeSettings.json
 CLAUDE.md
+
+# screenshare build outputs
+/dist/
+/dist-release/
+/build-linux-bundle/

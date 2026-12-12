@@ -33,7 +33,7 @@ tty_args=()
 [ -t 1 ] && tty_args=(-it)
 
 "$ENGINE" run --rm "${tty_args[@]}" "${user_args[@]}" \
-	-e HOME=/tmp -e JOBS="${JOBS:-}" -e BUILD_QTWEBENGINE="${BUILD_QTWEBENGINE:-0}" \
+	-e HOME=/tmp -e JOBS="${JOBS:-}" -e BUILD_QTWEBENGINE="${BUILD_QTWEBENGINE:-0}" -e VERSION="${VERSION:-}" \
 	-v "$ROOT:/src:z" -v "$CACHE:/cache:z" -w /src \
 	mumble-share-builder screenshare/docker/inside.sh
 
